@@ -251,6 +251,25 @@ describe("ExtmarksController", () => {
   })
 
   describe("Virtual Extmark - Cursor Jumping Left", () => {
+    it("lands before a wide character when moving down onto a virtual mark", async () => {
+      await setup("ab\n中[Paste] ")
+      textarea.focus()
+      extmarks.create({ start: 5, end: 12, virtual: true })
+      textarea.cursorOffset = 2
+      currentMockInput.pressArrow("down")
+      expect(textarea.cursorOffset).toBe(3)
+    })
+
+    it("moves left across adjacent virtual marks and the whole preceding character", async () => {
+      await setup("中[A][B]")
+      textarea.focus()
+      extmarks.create({ start: 2, end: 5, virtual: true })
+      extmarks.create({ start: 5, end: 8, virtual: true })
+      textarea.cursorOffset = 8
+      currentMockInput.pressArrow("left")
+      expect(textarea.cursorOffset).toBe(0)
+    })
+
     it("should jump cursor over virtual extmark when moving left", async () => {
       await setup("abcdefgh")
 

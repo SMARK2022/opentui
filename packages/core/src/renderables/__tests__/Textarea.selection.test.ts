@@ -170,6 +170,39 @@ describe("Textarea - Selection Tests", () => {
       expect(sel!.end).toBe(13)
     })
 
+    it("includes a wide anchor after a zero-width prefix", async () => {
+      const { textarea } = await createTextareaRenderable(currentRenderer, renderOnce, { initialValue: "a\n\u200b中" })
+      textarea.focus()
+      textarea.cursorOffset = 2
+      currentMockInput.pressArrow("left", { shift: true })
+      expect(textarea.getSelection()?.end).toBe(4)
+      currentMockInput.pressArrow("right")
+      expect(textarea.cursorOffset).toBe(4)
+    })
+
+    it("keeps wide-cell click and drag endpoints on text boundaries", async () => {
+      const { textarea } = await createTextareaRenderable(currentRenderer, renderOnce, { initialValue: "中文" })
+      textarea.focus()
+      await currentMouse.drag(textarea.x + 1, textarea.y, textarea.x + 3, textarea.y)
+      expect(textarea.getSelectedText()).toBe("中")
+      await currentMouse.click(textarea.x + 1, textarea.y)
+      currentMockInput.pressKey("x")
+      currentMockInput.pressKey("y")
+      expect(textarea.plainText).toBe("xy中文")
+    })
+
+    it("includes a whole wide anchor and collapses a reverse selection at its end", async () => {
+      const { textarea } = await createTextareaRenderable(currentRenderer, renderOnce, { initialValue: "中文" })
+      textarea.focus()
+      textarea.cursorOffset = 2
+      currentMockInput.pressArrow("left", { shift: true })
+      expect(textarea.getSelection()?.end).toBe(4)
+      currentMockInput.pressArrow("right")
+      currentMockInput.pressKey("x")
+      currentMockInput.pressKey("y")
+      expect(textarea.plainText).toBe("中文xy")
+    })
+
     it("should handle reverse selection (drag from end to start)", async () => {
       const { textarea: editor } = await createTextareaRenderable(currentRenderer, renderOnce, {
         initialValue: "Hello World",

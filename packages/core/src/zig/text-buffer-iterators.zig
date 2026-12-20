@@ -233,11 +233,11 @@ pub fn lineWidthAt(rope: *UnifiedRope, row: u32) u32 {
 }
 
 /// Takes mutable rope for lazy marker cache rebuilding
-pub fn getGraphemeWidthAt(rope: *UnifiedRope, mem_registry: *const MemRegistry, row: u32, col: u32, tab_width: u8, width_method: utf8.WidthMethod) u32 {
+pub fn cursorUnitAt(rope: *UnifiedRope, mem_registry: *const MemRegistry, row: u32, col: u32, tab_width: u8, width_method: utf8.WidthMethod) ?struct { start: u32, end: u32 } {
     const line_width = lineWidthAt(rope, row);
-    if (col >= line_width) return 0;
+    if (col >= line_width) return null;
 
-    const linestart = rope.getMarker(.linestart, row) orelse return 0;
+    const linestart = rope.getMarker(.linestart, row) orelse return null;
     var seg_idx = linestart.leaf_index + 1;
     var cols_before: u32 = 0;
 
@@ -250,21 +250,19 @@ pub fn getGraphemeWidthAt(rope: *UnifiedRope, mem_registry: *const MemRegistry, 
                 const local_col: u32 = col - cols_before;
                 const bytes = chunk.getBytes(mem_registry);
                 const is_ascii = (chunk.flags & TextChunk.Flags.ASCII_ONLY) != 0;
-                const pos = utf8.findPosByWidth(bytes, local_col, tab_width, is_ascii, false, width_method);
-                if (pos.byte_offset >= bytes.len) return 0; // at end of chunk
-                const grapheme_start_col = pos.columns_used;
-                const width = utf8.getWidthAt(bytes, pos.byte_offset, tab_width, width_method);
-
-                // Calculate remaining width: if cursor is in the middle of a wide grapheme,
-                // return only the remaining columns to reach the end of the grapheme
-                const grapheme_end_col = grapheme_start_col + width;
-                const remaining_width = grapheme_end_col - local_col;
-                return remaining_width;
+                const start = utf8.findWrapPosByWidth(bytes, local_col, tab_width, is_ascii, width_method);
+                const end = utf8.findPosByWidth(bytes, local_col + 1, tab_width, is_ascii, true, width_method);
+                return .{ .start = cols_before + start.columns_used, .end = cols_before + end.columns_used };
             }
             cols_before = next_cols;
         }
     }
-    return 0;
+    return null;
+}
+
+pub fn getGraphemeWidthAt(rope: *UnifiedRope, mem_registry: *const MemRegistry, row: u32, col: u32, tab_width: u8, width_method: utf8.WidthMethod) u32 {
+    const unit = cursorUnitAt(rope, mem_registry, row, col, tab_width, width_method) orelse return 0;
+    return unit.end - col;
 }
 
 /// Takes mutable rope for lazy marker cache rebuilding

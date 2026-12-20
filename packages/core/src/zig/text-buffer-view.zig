@@ -130,6 +130,7 @@ pub const UnifiedTextBufferView = struct {
     view_id: u32,
     selection: ?TextSelection,
     selection_anchor_offset: ?u32,
+    editable: bool = false,
     viewport: ?Viewport,
     wrap_width: ?u32,
     wrap_mode: WrapMode,
@@ -673,7 +674,14 @@ pub const UnifiedTextBufferView = struct {
         var new_end = @max(anchor_offset, focus_col_offset);
 
         if (focus_col_offset < anchor_offset) {
-            new_end = @min(new_end + 1, text_end_offset);
+            // 反选包含锚点；编辑器要包含整个字符，不能只多选一个显示格。
+            var width: u32 = 1;
+            if (self.editable) {
+                if (iter_mod.offsetToCoords(self.text_buffer.rope(), anchor_offset)) |anchor| {
+                    width = @max(1, self.text_buffer.getGraphemeWidthAt(anchor.row, anchor.col));
+                }
+            }
+            new_end = @min(new_end + width, text_end_offset);
         }
 
         self.selection = selectionFromStyle(new_start, new_end, style);
@@ -743,8 +751,12 @@ pub const UnifiedTextBufferView = struct {
         }
 
         const result = lineStart + @as(u32, @intCast(localX));
+        if (!self.editable) return result;
 
-        return result;
+        const text = self.text_buffer;
+        const col = vline.source_col_offset + @as(u32, @intCast(localX));
+        const unit = iter_mod.cursorUnitAt(text.rope(), text.memRegistry(), @intCast(vline.source_line), col, text.tabWidth(), text.widthMethod()) orelse return result;
+        return result - (col - unit.start);
     }
 
     /// Pack selection info into u64 for efficient passing

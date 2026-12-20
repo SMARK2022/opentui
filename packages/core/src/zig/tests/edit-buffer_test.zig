@@ -9,6 +9,40 @@ const EditBuffer = edit_buffer.EditBuffer;
 const TextBufferView = text_buffer_view.TextBufferView;
 const Cursor = edit_buffer.Cursor;
 
+test "EditBuffer - vertical cursor skips wide interiors and remembers its column" {
+    const pool = gp.initGlobalPool(std.testing.allocator);
+    defer gp.deinitGlobalPool();
+    const link_pool = link.initGlobalLinkPool(std.testing.allocator);
+    defer link.deinitGlobalLinkPool();
+
+    var eb = try EditBuffer.init(std.testing.allocator, pool, link_pool, .wcwidth, null);
+    defer eb.deinit();
+    for ([_][]const u8{ "abc\n中文\nabc", "abc\n\tx\nabc" }) |text| {
+        try eb.setText(text);
+        try eb.setCursor(0, 1);
+        eb.moveDown();
+        try std.testing.expectEqual(@as(u32, 0), eb.getPrimaryCursor().col);
+        eb.moveDown();
+        try std.testing.expectEqual(@as(u32, 1), eb.getPrimaryCursor().col);
+        eb.moveUp();
+        try std.testing.expectEqual(@as(u32, 4), eb.getPrimaryCursor().offset);
+    }
+}
+
+test "EditBuffer - cursor moves left across trailing zero-width text" {
+    const pool = gp.initGlobalPool(std.testing.allocator);
+    defer gp.deinitGlobalPool();
+    const link_pool = link.initGlobalLinkPool(std.testing.allocator);
+    defer link.deinitGlobalLinkPool();
+
+    var eb = try EditBuffer.init(std.testing.allocator, pool, link_pool, .unicode, null);
+    defer eb.deinit();
+    try eb.setText("a\u{200B}");
+    try eb.setCursor(0, 1);
+    eb.moveLeft();
+    try std.testing.expectEqual(@as(u32, 0), eb.getPrimaryCursor().col);
+}
+
 test "EditBuffer - init and deinit" {
     const pool = gp.initGlobalPool(std.testing.allocator);
     defer gp.deinitGlobalPool();

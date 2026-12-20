@@ -464,8 +464,8 @@ pub const EditBuffer = struct {
         const cursor = &self.cursors.items[0];
 
         if (cursor.col > 0) {
-            const prev_width = self.tb.getPrevGraphemeWidth(cursor.row, cursor.col);
-            cursor.col -= prev_width;
+            const start = self.snapColumn(cursor.row, cursor.col);
+            cursor.col = self.snapColumn(cursor.row, start -| 1);
         } else if (cursor.row > 0) {
             cursor.row -= 1;
             const line_width = iter_mod.lineWidthAt(self.tb.rope(), cursor.row);
@@ -499,6 +499,11 @@ pub const EditBuffer = struct {
         self.emitNativeEvent("cursor-changed");
     }
 
+    pub fn snapColumn(self: *EditBuffer, row: u32, col: u32) u32 {
+        const unit = iter_mod.cursorUnitAt(self.tb.rope(), self.tb.memRegistry(), row, col, self.tb.tabWidth(), self.tb.widthMethod());
+        return if (unit) |bounds| bounds.start else col;
+    }
+
     pub fn moveUp(self: *EditBuffer) void {
         if (self.cursors.items.len == 0) return;
         const cursor = &self.cursors.items[0];
@@ -512,7 +517,7 @@ pub const EditBuffer = struct {
 
             const line_width = iter_mod.lineWidthAt(self.tb.rope(), cursor.row);
 
-            cursor.col = @min(cursor.desired_col, line_width);
+            cursor.col = self.snapColumn(cursor.row, @min(cursor.desired_col, line_width));
             cursor.offset = iter_mod.coordsToOffset(self.tb.rope(), cursor.row, cursor.col) orelse 0;
         }
 
@@ -534,7 +539,7 @@ pub const EditBuffer = struct {
 
             const line_width = iter_mod.lineWidthAt(self.tb.rope(), cursor.row);
 
-            cursor.col = @min(cursor.desired_col, line_width);
+            cursor.col = self.snapColumn(cursor.row, @min(cursor.desired_col, line_width));
             cursor.offset = iter_mod.coordsToOffset(self.tb.rope(), cursor.row, cursor.col) orelse 0;
         }
 

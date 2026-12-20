@@ -67,6 +67,7 @@ pub const EditorView = struct {
         const text_buffer = edit_buffer.getTextBuffer();
         const text_buffer_view = UnifiedTextBufferView.init(global_allocator, text_buffer) catch return EditorViewError.OutOfMemory;
         errdefer text_buffer_view.deinit();
+        text_buffer_view.editable = true;
 
         self.* = .{
             .text_buffer_view = text_buffer_view,
@@ -160,14 +161,18 @@ pub const EditorView = struct {
                 const target_logical_row = @as(u32, @intCast(target_vline.source_line));
 
                 const line_width = iter_mod.lineWidthAt(self.edit_buffer.tb.rope(), target_logical_row);
-                const target_col = @min(cursor.col, line_width);
+                const desired = @min(cursor.col, line_width);
+                const target_col = self.edit_buffer.snapColumn(target_logical_row, desired);
+                if (target_col != desired and self.desired_visual_col == null) {
+                    self.desired_visual_col = vcursor.visual_col;
+                }
 
                 if (self.edit_buffer.cursors.items.len > 0) {
                     const offset = iter_mod.coordsToOffset(self.edit_buffer.tb.rope(), target_logical_row, target_col) orelse return;
                     self.edit_buffer.cursors.items[0] = .{
                         .row = target_logical_row,
                         .col = target_col,
-                        .desired_col = target_col,
+                        .desired_col = desired,
                         .offset = offset,
                     };
                 }
@@ -364,6 +369,7 @@ pub const EditorView = struct {
                 .desired_col = focus_coords.col,
                 .offset = focus_offset,
             };
+            if (!self.selection_follow_cursor) self.desired_visual_col = null;
         }
     }
 
@@ -510,15 +516,15 @@ pub const EditorView = struct {
         if (visual_row >= vlines.len) return null;
 
         const vline = &vlines[visual_row];
-        const clamped_visual_col = @min(visual_col, vline.width_cols);
-        const logical_col = vline.source_col_offset + clamped_visual_col;
         const logical_row = @as(u32, @intCast(vline.source_line));
+        const col = vline.source_col_offset + @min(visual_col, vline.width_cols);
+        const logical_col = self.edit_buffer.snapColumn(logical_row, col);
 
         const offset = iter_mod.coordsToOffset(self.edit_buffer.tb.rope(), logical_row, logical_col) orelse 0;
 
         return .{
             .visual_row = visual_row,
-            .visual_col = clamped_visual_col,
+            .visual_col = logical_col - vline.source_col_offset,
             .logical_row = logical_row,
             .logical_col = logical_col,
             .offset = offset,
@@ -718,12 +724,12 @@ pub const EditorView = struct {
         const vline = &vlines[vcursor.visual_row];
         const target_visual_col = clampVisualColToStayOnVisualRow(vlines, vcursor.visual_row, vline.width_cols);
         const logical_row = @as(u32, @intCast(vline.source_line));
-        const logical_col = vline.source_col_offset + target_visual_col;
+        const logical_col = self.edit_buffer.snapColumn(logical_row, vline.source_col_offset + target_visual_col);
         const offset = iter_mod.coordsToOffset(self.edit_buffer.tb.rope(), logical_row, logical_col) orelse 0;
 
         return .{
             .visual_row = vcursor.visual_row,
-            .visual_col = target_visual_col,
+            .visual_col = logical_col - vline.source_col_offset,
             .logical_row = logical_row,
             .logical_col = logical_col,
             .offset = offset,

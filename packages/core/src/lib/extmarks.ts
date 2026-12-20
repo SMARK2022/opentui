@@ -93,6 +93,16 @@ export class ExtmarksController {
     this.setupContentChangeListener()
   }
 
+  private moveBeforeVirtualMark(start: number): void {
+    while (start > 0) {
+      const previous = this.findVirtualExtmarkContaining(start - 1)
+      if (!previous) break
+      start = previous.start
+    }
+    this.originalSetCursorByOffset(start)
+    if (start > 0) this.originalMoveCursorLeft()
+  }
+
   private wrapCursorMovement(): void {
     this.editBuffer.moveCursorLeft = (): void => {
       if (this.destroyed) {
@@ -116,7 +126,7 @@ export class ExtmarksController {
 
       const virtualExtmark = this.findVirtualExtmarkContaining(targetOffset)
       if (virtualExtmark && currentOffset >= virtualExtmark.end) {
-        this.editBuffer.setCursorByOffset(virtualExtmark.start - 1)
+        this.moveBeforeVirtualMark(virtualExtmark.start)
         return
       }
 
@@ -177,7 +187,7 @@ export class ExtmarksController {
         const distanceToEnd = virtualExtmark.end - newOffset
 
         if (distanceToStart < distanceToEnd) {
-          this.editorView.setCursorByOffset(virtualExtmark.start - 1)
+          this.moveBeforeVirtualMark(virtualExtmark.start)
         } else {
           this.editorView.setCursorByOffset(virtualExtmark.end)
         }
@@ -207,9 +217,10 @@ export class ExtmarksController {
         const distanceToEnd = virtualExtmark.end - newOffset
 
         if (distanceToStart < distanceToEnd) {
-          const adjustedOffset = virtualExtmark.start - 1
-          const targetOffset = adjustedOffset <= currentOffset ? virtualExtmark.end : adjustedOffset
-          this.editorView.setCursorByOffset(targetOffset)
+          this.moveBeforeVirtualMark(virtualExtmark.start)
+          if (this.editorView.getVisualCursor().offset <= currentOffset) {
+            this.editorView.setCursorByOffset(virtualExtmark.end)
+          }
         } else {
           this.editorView.setCursorByOffset(virtualExtmark.end)
         }
@@ -241,7 +252,7 @@ export class ExtmarksController {
       } else {
         for (const extmark of this.extmarks.values()) {
           if (extmark.virtual && currentOffset >= extmark.end && offset < extmark.end && offset >= extmark.start) {
-            this.originalSetCursorByOffset(extmark.start - 1)
+            this.moveBeforeVirtualMark(extmark.start)
             return
           }
         }

@@ -520,6 +520,76 @@ test "EditorView - VisualCursor with word wrapping" {
     _ = ev.getVisualCursor();
 }
 
+test "EditorView - cursor respects wide units on visual moves and wrapped ends" {
+    const pool = gp.initGlobalPool(std.testing.allocator);
+    defer gp.deinitGlobalPool();
+    const link_pool = link.initGlobalLinkPool(std.testing.allocator);
+    defer link.deinitGlobalLinkPool();
+
+    var eb = try EditBuffer.init(std.testing.allocator, pool, link_pool, .unicode, null);
+    defer eb.deinit();
+    var ev = try EditorView.init(std.testing.allocator, eb, 4, 4);
+    defer ev.deinit();
+    ev.setWrapMode(.char);
+
+    try eb.setText("abc\n中\nabc");
+    try eb.setCursor(0, 1);
+    ev.moveDownVisual();
+    try std.testing.expectEqual(@as(u32, 4), ev.getVisualCursor().offset);
+    ev.moveDownVisual();
+    try std.testing.expectEqual(@as(u32, 1), eb.getPrimaryCursor().col);
+    ev.moveUpVisual();
+    try std.testing.expectEqual(@as(u32, 0), eb.getPrimaryCursor().col);
+
+    try eb.setText("中文中");
+    try eb.setCursor(0, 0);
+    try std.testing.expectEqual(@as(u32, 2), ev.getVisualEOL().offset);
+
+    try eb.setText("abc\na\n中文\nb\nc");
+    try eb.setCursor(0, 1);
+    ev.setViewport(.{ .x = 0, .y = 1, .width = 4, .height = 4 }, true);
+    const onWide = eb.getPrimaryCursor().col;
+    ev.moveDownVisual();
+    try std.testing.expectEqual([2]u32{ 0, 1 }, [2]u32{ onWide, eb.getPrimaryCursor().col });
+}
+
+test "EditorView - cursor preserves a pending visual column on scroll until a new click" {
+    const pool = gp.initGlobalPool(std.testing.allocator);
+    defer gp.deinitGlobalPool();
+    const link_pool = link.initGlobalLinkPool(std.testing.allocator);
+    defer link.deinitGlobalLinkPool();
+
+    var eb = try EditBuffer.init(std.testing.allocator, pool, link_pool, .unicode, null);
+    defer eb.deinit();
+    var ev = try EditorView.init(std.testing.allocator, eb, 4, 4);
+    defer ev.deinit();
+    ev.setWrapMode(.char);
+
+    const viewport: text_buffer_view.Viewport = .{ .x = 0, .y = 1, .width = 4, .height = 4 };
+    try eb.setText("abc\na\n中\nabc\nx");
+    try eb.setCursor(0, 3);
+    ev.moveDownVisual();
+    ev.setViewport(viewport, true);
+    const first = eb.getPrimaryCursor().col;
+    ev.moveDownVisual();
+    try std.testing.expectEqual([2]u32{ 0, 3 }, [2]u32{ first, eb.getPrimaryCursor().col });
+
+    try eb.setText("abc\n中aaabcd\nb\nc");
+    try eb.setCursor(0, 1);
+    ev.setViewport(viewport, true);
+    const wrapped = eb.getPrimaryCursor().col;
+    ev.moveDownVisual();
+    try std.testing.expectEqual([2]u32{ 0, 1 }, [2]u32{ wrapped, ev.getVisualCursor().visual_col });
+
+    try eb.setText("abc\na\n中\nabc\nabc");
+    try eb.setCursor(0, 1);
+    ev.setViewport(viewport, true);
+    const clicked = eb.getPrimaryCursor().col;
+    _ = ev.setLocalSelection(2, 2, 2, 2, null, null, true);
+    ev.moveDownVisual();
+    try std.testing.expectEqual([2]u32{ 0, 2 }, [2]u32{ clicked, eb.getPrimaryCursor().col });
+}
+
 test "EditorView - moveUpVisual with wrapping" {
     const pool = gp.initGlobalPool(std.testing.allocator);
     defer gp.deinitGlobalPool();
